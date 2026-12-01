@@ -226,7 +226,8 @@ const data = {
 };
 
 const titerOptions = [
-  {label:"No reactivo",value:"0"},{label:"1:1",value:"1"},{label:"1:2",value:"2"},
+  {label:"No reactivo",value:"0"},{label:"Reactor débil",value:"0.5"},
+  {label:"1:1",value:"1"},{label:"1:2",value:"2"},
   {label:"1:4",value:"4"},{label:"1:8",value:"8"},{label:"1:16",value:"16"},
   {label:"1:32",value:"32"},{label:"1:64",value:"64"},{label:"1:128",value:"128"},
   {label:"1:256",value:"256"},{label:"1:512",value:"512"},{label:"1:1024",value:"1024"}
@@ -252,15 +253,30 @@ const icons = {
 
 // ============ TITER COMPARISON ============
 function computeTiterComparison(){
-  const mat=parseInt(data.titerMat), bebe=parseInt(data.titerBebe);
+  const mat=parseFloat(data.titerMat), bebe=parseFloat(data.titerBebe);
   if(isNaN(mat)||isNaN(bebe)) return null;
+  const matLabel=mat===0.5?"reactor débil":mat===0?"no reactivo":`1:${mat}`;
+  const bebeLabel=bebe===0.5?"reactor débil":bebe===0?"no reactivo":`1:${bebe}`;
+  // Ambos no reactivos
+  if(bebe===0&&mat===0) return {ratio:"lt_4x",fold:0,dilutions:0,description:"Ambos no reactivos",detail:"Ni la madre ni el neonato tienen títulos detectables.",severity:"low"};
+  // Bebé no reactivo, madre reactiva
   if(bebe===0) return {ratio:"lt_4x",fold:0,dilutions:0,description:"Bebé no reactivo",detail:"El neonato no presenta títulos detectables de anticuerpos no treponémicos.",severity:"low"};
-  if(mat===0&&bebe>0) return {ratio:"ge_4x",fold:Infinity,dilutions:Infinity,description:"Bebé reactivo con madre no reactiva",detail:"Hallazgo altamente sospechoso. Se trata como ≥4× los títulos maternos.",severity:"high"};
+  // Reactor débil del bebé con madre no reactiva
+  if(mat===0&&bebe===0.5) return {ratio:"lt_4x",fold:0,dilutions:0,description:"Bebé reactor débil, madre no reactiva",detail:"Reactividad mínima neonatal con madre no reactiva. Seguimiento serológico recomendado. Puede representar transferencia pasiva residual o reactividad inespecífica.",severity:"moderate"};
+  // Reactor débil del bebé con madre reactiva
+  if(bebe===0.5&&mat>0) return {ratio:"lt_4x",fold:0,dilutions:0,description:`Bebé reactor débil, madre ${matLabel}`,detail:"Los títulos del neonato están por debajo del nivel cuantificable. Menor que la madre. Compatible con transferencia pasiva.",severity:"low"};
+  // Bebé reactivo con madre no reactiva o reactor débil
+  if((mat===0||mat===0.5)&&bebe>=1) return {ratio:"ge_4x",fold:Infinity,dilutions:Infinity,description:`Bebé ${bebeLabel} con madre ${matLabel}`,detail:"Hallazgo altamente sospechoso. El neonato tiene títulos cuantificables sin correlato materno adecuado. Se trata como ≥4× los títulos maternos.",severity:"high"};
+  // Ambos reactor débil
+  if(mat===0.5&&bebe===0.5) return {ratio:"lt_4x",fold:1,dilutions:0,description:"Ambos reactor débil",detail:"Reactividad mínima en ambos. Compatible con transferencia pasiva. Seguimiento serológico recomendado.",severity:"low"};
+  // Madre reactor débil, bebé cuantificable
+  if(mat===0.5&&bebe>=1) return {ratio:"ge_4x",fold:Infinity,dilutions:Infinity,description:`Bebé ${bebeLabel} con madre reactor débil`,detail:"El neonato tiene títulos cuantificables significativamente superiores a la reactividad materna mínima. Se interpreta como ≥4×.",severity:"high"};
+  // Ambos cuantificables (≥1) — lógica original
   const fold=bebe/mat, dilutions=Math.log2(fold);
-  if(fold>=4) return {ratio:"ge_4x",fold,dilutions,description:`Bebé ${fold}× > madre (${dilutions} diluciones por encima)`,detail:`Los títulos del neonato son ${fold} veces mayores que los maternos, equivalente a ${dilutions} ${dilutions===1?"dilución":"diluciones"} por encima. Diferencia ≥2 diluciones = alta probabilidad de infección.`,severity:"high"};
+  if(fold>=4) return {ratio:"ge_4x",fold,dilutions,description:`Bebé ${fold}× > madre (${dilutions.toFixed(0)} diluciones por encima)`,detail:`Los títulos del neonato son ${fold} veces mayores que los maternos, equivalente a ${dilutions.toFixed(0)} ${dilutions===1?"dilución":"diluciones"} por encima. Diferencia ≥2 diluciones = alta probabilidad de infección.`,severity:"high"};
   if(fold===1) return {ratio:"lt_4x",fold,dilutions,description:"Títulos iguales",detail:"Los títulos del neonato son iguales a los maternos. Compatible con transferencia pasiva de anticuerpos IgG.",severity:"low"};
   if(fold<1) return {ratio:"lt_4x",fold,dilutions,description:`Bebé < madre (${(1/fold).toFixed(1)}× menor)`,detail:"Los títulos del neonato son menores que los maternos. Compatible con transferencia pasiva de anticuerpos IgG.",severity:"low"};
-  return {ratio:"lt_4x",fold,dilutions,description:`Bebé ${fold}× > madre (${dilutions} ${dilutions===1?"dilución":"diluciones"})`,detail:`Los títulos del neonato son ${fold} veces mayores que los maternos (${dilutions} ${dilutions===1?"dilución":"diluciones"}), pero <4× (no alcanzan el umbral de ≥2 diluciones).`,severity:"moderate"};
+  return {ratio:"lt_4x",fold,dilutions,description:`Bebé ${fold}× > madre (${dilutions.toFixed(0)} ${dilutions===1?"dilución":"diluciones"})`,detail:`Los títulos del neonato son ${fold} veces mayores que los maternos (${dilutions.toFixed(0)} ${dilutions===1?"dilución":"diluciones"}), pero <4× (no alcanzan el umbral de ≥2 diluciones).`,severity:"moderate"};
 }
 
 // ============ CLASSIFICATION ============
